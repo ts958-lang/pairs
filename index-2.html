@@ -1,151 +1,226 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Pairs – a tile memory game</title>
-<meta name="claude:search" content="Pairs is a memory match game played with glazed ceramic-style tiles. Flip two tiles at a time to find matching symbols, with three board sizes, a move counter, a timer and saved best scores. Looks like a cobalt-and-white azulejo tile set. Also known as concentration, memory or matching pairs.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg:#E6EBF5; --ink:#0E1A3D; --muted:#5A6688; --cobalt:#1F3FBF; --glaze:#F8FAFE;
-  --line:#C5CEE3; --gold:#F2B632; --gold-ink:#3A2A00;
-  --font:'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
-  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--bg:#0C1330;--ink:#E8EDFA;--muted:#9AA6CC;--cobalt:#6C8CFF;--glaze:#E9EEF9;--line:#27345F;--gold:#F2B632;--gold-ink:#3A2A00}
-}
-:root[data-theme="dark"]{--bg:#0C1330;--ink:#E8EDFA;--muted:#9AA6CC;--cobalt:#6C8CFF;--glaze:#E9EEF9;--line:#27345F;--gold:#F2B632;--gold-ink:#3A2A00}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);min-height:100vh;display:flex;justify-content:center;padding:28px 16px 40px}
-main{width:100%;max-width:560px}
-h1{font-size:clamp(2.4rem,9vw,3.6rem);line-height:.95;margin:0 0 10px;font-weight:800;letter-spacing:-.03em}
-.sub{margin:0 0 24px;color:var(--muted);font-size:1.05rem;max-width:34ch}
-.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
-.seg{display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden}
-.seg button{font:inherit;font-weight:600;border:0;background:transparent;color:var(--ink);padding:8px 16px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
-.stats{display:flex;gap:18px;font-variant-numeric:tabular-nums}
-.stats div{display:flex;flex-direction:column;line-height:1.1}
-.stats b{font-size:1.5rem;font-weight:800}
-.stats span{font-size:.8rem;color:var(--muted)}
-#board{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:clamp(6px,1.6vw,10px);perspective:900px}
-.tile{position:relative;aspect-ratio:1;border:0;padding:0;background:none;cursor:pointer;border-radius:10px;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.3,.7,.3,1)}
-.tile.up,.tile.done{transform:rotateY(180deg)}
-.face,.back{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center}
-.back{background:
-  radial-gradient(circle at center,var(--glaze) 0 9%,transparent 10%) 0 0/50% 50%,
-  radial-gradient(circle at center,var(--glaze) 0 9%,transparent 10%) 25% 25%/50% 50%,
-  var(--cobalt);
-  box-shadow:inset 0 0 0 3px var(--cobalt),inset 0 0 0 5px var(--glaze)}
-.face{background:var(--glaze);color:var(--cobalt);transform:rotateY(180deg);font-size:clamp(1.6rem,8vw,2.6rem);box-shadow:inset 0 0 0 2px var(--cobalt)}
-.tile.done .face{background:var(--gold);color:var(--gold-ink);box-shadow:none}
-.tile:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-.foot{margin-top:22px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;min-height:48px}
-.btn{font:inherit;font-weight:600;background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:11px 22px;cursor:pointer}
-.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
-#msg{margin:0;font-weight:600}
-@media (prefers-reduced-motion:reduce){.tile{transition:none}}
-</style>
-</head>
-<body>
-<main>
-  <h1>Pairs</h1>
-  <p class="sub">Flip two tiles at a time. Clear the board in as few moves as you can.</p>
-  <div class="bar">
-    <div class="seg" role="group" aria-label="Board size">
-      <button data-level="easy" aria-pressed="false">Easy</button>
-      <button data-level="medium" aria-pressed="true">Medium</button>
-      <button data-level="hard" aria-pressed="false">Hard</button>
-    </div>
-    <div class="stats" aria-live="off">
-      <div><b id="moves">0</b><span>Moves</span></div>
-      <div><b id="time">0:00</b><span>Time</span></div>
-      <div><b id="best">–</b><span>Best moves</span></div>
-    </div>
-  </div>
-  <div id="board" role="grid" aria-label="Memory tiles"></div>
-  <div class="foot">
-    <button class="btn" id="restart">New game</button>
-    <p id="msg" role="status"></p>
-  </div>
-</main>
-<script>
-(function(){
-  var LEVELS={easy:{cols:4,pairs:6},medium:{cols:4,pairs:8},hard:{cols:6,pairs:12}};
-  var GLYPHS="✦❀☾♞⚓☂♛✈⚑❖♠✂".split("").map(function(g){return g+"\uFE0E"});
-  var board=document.getElementById("board"),movesEl=document.getElementById("moves"),
-      timeEl=document.getElementById("time"),bestEl=document.getElementById("best"),
-      msg=document.getElementById("msg");
-  var level="medium",first=null,lock=false,moves=0,found=0,start=0,timer=null,bests={};
+"""Pairs: a tile memory game with a cobalt-and-gold tile set.
+As I mentioned, this game is based off of a project I completed in the CS1110 class at Cornell.
+It is however not completely related nor has the same code; just the idea. 
 
-  try{bests=JSON.parse(localStorage.getItem("pairs-best")||"{}")||{}}catch(e){bests={}}
+Python 3 and tkinter only, so there is nothing to install.
+Run it with:  python pairs.py
 
-  function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
-  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
-  function showBest(){bestEl.textContent=bests[level]?bests[level]:"–"}
-  function stopTimer(){clearInterval(timer);timer=null}
-  function tick(){timeEl.textContent=fmt(Math.floor((Date.now()-start)/1000))}
+Controls
+  Mouse         click a tile to flip it
+  Arrow keys    move the highlight
+  Space/Enter   flip the highlighted tile
+  N             new game
+"""
+import json
+import random
+import time
+import tkinter as tk
+from pathlib import Path
 
-  function newGame(){
-    stopTimer();first=null;lock=false;moves=0;found=0;start=0;
-    movesEl.textContent="0";timeEl.textContent="0:00";msg.textContent="";
-    var cfg=LEVELS[level];
-    board.style.setProperty("--cols",cfg.cols);
-    var deck=shuffle(GLYPHS.slice(0,cfg.pairs).concat(GLYPHS.slice(0,cfg.pairs)));
-    board.innerHTML="";
-    deck.forEach(function(g,i){
-      var b=document.createElement("button");
-      b.className="tile";b.dataset.g=g;b.setAttribute("aria-label","Tile "+(i+1)+", face down");
-      b.innerHTML='<span class="back"></span><span class="face" aria-hidden="true">'+g+'</span>';
-      b.addEventListener("click",function(){flip(b)});
-      board.appendChild(b);
-    });
-    showBest();
-  }
+# level name -> (columns, number of pairs)
+LEVELS = {"Easy": (4, 6), "Medium": (4, 8), "Hard": (6, 12)}
+SYMBOLS = ["★", "♥", "♦", "♣", "♠", "☀", "☾", "✿", "♪", "✚", "☂", "⚑"]
+BEST_FILE = Path.home() / ".pairs_best.json"
 
-  function flip(t){
-    if(lock||t.classList.contains("up")||t.classList.contains("done"))return;
-    if(!start){start=Date.now();timer=setInterval(tick,500)}
-    t.classList.add("up");t.setAttribute("aria-label","Tile showing "+t.dataset.g);
-    if(!first){first=t;return}
-    moves++;movesEl.textContent=moves;
-    var a=first;first=null;
-    if(a.dataset.g===t.dataset.g){
-      [a,t].forEach(function(x){x.classList.remove("up");x.classList.add("done");x.setAttribute("aria-label","Matched "+x.dataset.g)});
-      found++;
-      if(found===LEVELS[level].pairs)win();
-    }else{
-      lock=true;
-      setTimeout(function(){
-        [a,t].forEach(function(x){x.classList.remove("up");x.setAttribute("aria-label","Tile face down")});
-        lock=false;
-      },800);
-    }
-  }
+BG, COBALT, COBALT_EDGE = "#0C1330", "#2F55C7", "#E9EEF9"
+FACE, FACE_INK = "#E9EEF9", "#1F3FA8"
+MATCH, MATCH_INK = "#F2B632", "#3A2A00"
+TEXT = "#E9EEF9"
+SIZE, GAP = 84, 10
 
-  function win(){
-    stopTimer();tick();
-    var record=!bests[level]||moves<bests[level];
-    if(record){bests[level]=moves;try{localStorage.setItem("pairs-best",JSON.stringify(bests))}catch(e){}}
-    showBest();
-    msg.textContent="Cleared in "+moves+" moves and "+timeEl.textContent+"."+(record?" New best!":"");
-  }
 
-  document.querySelectorAll(".seg button").forEach(function(b){
-    b.addEventListener("click",function(){
-      level=b.dataset.level;
-      document.querySelectorAll(".seg button").forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
-      newGame();
-    });
-  });
-  document.getElementById("restart").addEventListener("click",newGame);
-  newGame();
-})();
-</script>
-</body>
-</html>
+class Game:
+    """Game rules only, with no graphics, so it is easy to test."""
+
+    def __init__(self, level, rng=random):
+        self.cols, pairs = LEVELS[level]
+        self.deck = SYMBOLS[:pairs] * 2
+        rng.shuffle(self.deck)
+        self.up = []          # face-up tiles that are not matched yet
+        self.matched = set()
+        self.moves = 0
+
+    @property
+    def won(self):
+        return len(self.matched) == len(self.deck)
+
+    def flip(self, i):
+        """Flip tile i. Returns 'ignore', 'first', 'match' or 'miss'."""
+        if i in self.matched or i in self.up or len(self.up) == 2:
+            return "ignore"
+        self.up.append(i)
+        if len(self.up) == 1:
+            return "first"
+        self.moves += 1
+        if self.deck[self.up[0]] == self.deck[self.up[1]]:
+            self.matched.update(self.up)
+            self.up = []
+            return "match"
+        return "miss"
+
+    def hide(self):
+        """Turn the two mismatched tiles face down again."""
+        self.up = []
+
+
+def load_bests():
+    try:
+        return json.loads(BEST_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_bests(bests):
+    try:
+        BEST_FILE.write_text(json.dumps(bests))
+    except OSError:
+        pass
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        root.title("Pairs")
+        root.configure(bg=BG)
+        root.resizable(False, False)
+        self.bests = load_bests()
+        self.after_id = None
+
+        top = tk.Frame(root, bg=BG)
+        top.pack(pady=(12, 4))
+        for name in LEVELS:
+            tk.Button(top, text=name, takefocus=0,
+                      command=lambda n=name: self.new_game(n)).pack(side="left", padx=3)
+        tk.Button(top, text="New game", takefocus=0,
+                  command=lambda: self.new_game(self.level)).pack(side="left", padx=(14, 0))
+
+        self.info = tk.Label(root, bg=BG, fg=TEXT, font=("Helvetica", 13))
+        self.info.pack()
+        self.canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
+        self.canvas.pack(padx=12, pady=10)
+        self.status = tk.Label(root, bg=BG, fg=MATCH, font=("Helvetica", 14, "bold"))
+        self.status.pack(pady=(0, 12))
+
+        self.canvas.bind("<Button-1>", self.on_click)
+        root.bind("<Key>", self.on_key)
+        self.new_game("Easy")
+
+    # ----- game flow -----
+    def new_game(self, level):
+        if self.after_id:
+            self.root.after_cancel(self.after_id)
+            self.after_id = None
+        self.level = level
+        self.game = Game(level)
+        self.cursor = 0
+        self.start = None
+        self.elapsed = 0
+        self.status.config(text="")
+        rows = len(self.game.deck) // self.game.cols
+        self.canvas.config(width=self.game.cols * (SIZE + GAP) + GAP,
+                           height=rows * (SIZE + GAP) + GAP)
+        self.draw_all()
+        self.update_info()
+
+    def flip(self, i):
+        result = self.game.flip(i)
+        if result == "ignore":
+            return
+        if self.start is None:
+            self.start = time.time()
+            self.tick()
+        self.cursor = i
+        if result == "miss":
+            self.root.after(700, self.unflip)
+        self.draw_all()
+        self.update_info()
+        if self.game.won:
+            self.finish()
+
+    def unflip(self):
+        self.game.hide()
+        self.draw_all()
+
+    def finish(self):
+        moves = self.game.moves
+        best = self.bests.get(self.level)
+        if best is None or moves < best:
+            self.bests[self.level] = moves
+            save_bests(self.bests)
+            self.status.config(text=f"Cleared in {moves} moves. New best!")
+        else:
+            self.status.config(text=f"Cleared in {moves} moves.")
+        self.update_info()
+
+    def tick(self):
+        if self.start is not None and not self.game.won:
+            self.elapsed = int(time.time() - self.start)
+            self.update_info()
+            self.after_id = self.root.after(250, self.tick)
+
+    # ----- input -----
+    def tile_at(self, x, y):
+        step = SIZE + GAP
+        col, rem_x = divmod(x - GAP, step)
+        row, rem_y = divmod(y - GAP, step)
+        if rem_x >= SIZE or rem_y >= SIZE or not 0 <= col < self.game.cols:
+            return None
+        i = row * self.game.cols + col
+        return i if 0 <= row and i < len(self.game.deck) else None
+
+    def on_click(self, event):
+        i = self.tile_at(event.x, event.y)
+        if i is not None:
+            self.flip(i)
+
+    def on_key(self, event):
+        cols, total = self.game.cols, len(self.game.deck)
+        moves = {"Left": -1, "Right": 1, "Up": -cols, "Down": cols}
+        if event.keysym in moves:
+            j = self.cursor + moves[event.keysym]
+            if 0 <= j < total:
+                self.cursor = j
+                self.draw_all()
+        elif event.keysym in ("space", "Return"):
+            self.flip(self.cursor)
+        elif event.keysym.lower() == "n":
+            self.new_game(self.level)
+
+    # ----- drawing -----
+    def update_info(self):
+        best = self.bests.get(self.level, "-")
+        mins, secs = divmod(self.elapsed, 60)
+        self.info.config(text=f"Moves: {self.game.moves}    "
+                              f"Time: {mins:02d}:{secs:02d}    Best ({self.level}): {best}")
+
+    def draw_all(self):
+        self.canvas.delete("all")
+        g = self.game
+        for i, symbol in enumerate(g.deck):
+            row, col = divmod(i, g.cols)
+            x, y = GAP + col * (SIZE + GAP), GAP + row * (SIZE + GAP)
+            if i in g.matched:
+                fill, ink, show = MATCH, MATCH_INK, True
+            elif i in g.up:
+                fill, ink, show = FACE, FACE_INK, True
+            else:
+                fill, ink, show = COBALT, COBALT, False
+            border = MATCH if i == self.cursor else COBALT_EDGE
+            self.canvas.create_rectangle(x, y, x + SIZE, y + SIZE, fill=fill,
+                                         outline=border, width=4 if i == self.cursor else 2)
+            if show:
+                self.canvas.create_text(x + SIZE / 2, y + SIZE / 2, text=symbol,
+                                        fill=ink, font=("Helvetica", 34))
+            else:
+                self.canvas.create_rectangle(x + 10, y + 10, x + SIZE - 10, y + SIZE - 10,
+                                             outline=COBALT_EDGE, width=1)
+
+
+def main():
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
